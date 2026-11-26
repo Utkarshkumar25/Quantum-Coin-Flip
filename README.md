@@ -201,8 +201,7 @@ the [current docs](https://quantum.cloud.ibm.com/docs).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Replace `Your Name` in the license file with your own name.
-
+MIT. See [LICENSE](LICENSE). 
 ---
 
 ## Web app (free, no install)
