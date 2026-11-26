@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quantum Coin · Pile ou Face</title>
+<style>
+:root{--bg:#f6f3ee;--ink:#1d1d1b;--mute:#8a867d;--rule:#d9d4c9;--acc:#2b4a8c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--ink:#ece8df;--mute:#8f8a80;--rule:#34322d;--acc:#8fa8e0;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Cormorant Garamond",Garamond,"Times New Roman",Georgia,serif}
+main{max-width:980px;margin:0 auto;padding:56px 24px 72px}
+h1{font-weight:400;font-size:2.4rem;letter-spacing:.02em;margin:0}
+h1 em{color:var(--acc)}
+.sub,.lab,.t{font-variant:small-caps;letter-spacing:.12em;color:var(--mute)}
+.sub{margin:4px 0 36px;font-size:.95rem}
+hr{border:0;border-top:1px solid var(--rule);margin:28px 0}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px;align-items:end}
+.lab{display:block;font-size:.85rem;margin-bottom:6px}
+.lab b{color:var(--ink);font-weight:400;letter-spacing:0}
+select,input[type=range]{width:100%;accent-color:var(--acc)}
+select,button{font:inherit;background:none;color:var(--ink);border:1px solid var(--rule);padding:6px 10px;border-radius:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+button{cursor:pointer;letter-spacing:.06em}
+button:hover,button.on{border-color:var(--acc);color:var(--acc)}
+.last{font-size:2.6rem;margin:24px 0 0;min-height:1.3em}
+.last small{font-size:1rem;color:var(--mute);margin-left:10px}
+.figs{display:grid;grid-template-columns:minmax(240px,1fr) minmax(300px,2fr);gap:32px}
+svg{width:100%;height:auto;display:block}
+.rule{stroke:var(--rule);fill:none}.ax{stroke:var(--mute);stroke-width:.6}
+.t{font-size:10px;fill:var(--mute);font-variant:small-caps}
+.k{font-size:12px;fill:var(--ink)}
+.bar{fill:var(--rule)}.bar.on{fill:var(--acc)}
+.exp{stroke:var(--ink);stroke-width:1}
+.dot{fill:var(--acc);fill-opacity:.55;stroke:var(--acc)}
+.stats{display:flex;flex-wrap:wrap;gap:36px}
+.stats div span{display:block;font-size:1.5rem}
+p.n{color:var(--mute);font-size:.92rem;max-width:68ch}
+</style>
+</head>
+<body>
+<main>
+<h1>Quantum <em>Coin</em></h1>
+<p class="sub">Pile ou face · one to three qubits · runs free in your browser</p>
+
+<div class="ctl">
+  <label><span class="lab">Qubits</span>
+    <select id="n"><option>1</option><option>2</option><option>3</option></select></label>
+  <label><span class="lab">Bias · P(0) <b id="pv">0.50</b></span>
+    <input id="p" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+  <label><span class="lab">Phase φ <b id="fv">0°</b></span>
+    <input id="f" type="range" min="0" max="360" step="5" value="0"></label>
+</div>
+<div class="btns">
+  <button data-m="1">Toss</button><button data-m="10">×10</button>
+  <button data-m="100">×100</button><button data-m="1000">×1000</button>
+  <button id="auto">Auto</button><button id="reset">Reset</button>
+</div>
+<div class="last" id="last">—</div>
+<hr>
+
+<div class="figs">
+  <figure style="margin:0"><div class="lab">Complex plane · polar form r∠φ</div><svg id="polar" viewBox="0 0 260 260"></svg></figure>
+  <figure style="margin:0"><div class="lab">Tosses per outcome · — expected</div><svg id="bars" viewBox="0 0 560 260"></svg></figure>
+</div>
+<hr>
+
+<div class="stats">
+  <div><span class="lab">Tosses</span><span id="N">0</span></div>
+  <div><span class="lab">χ² · p-value</span><span id="chi">—</span></div>
+  <div><span class="lab">Verdict</span><span id="ver">—</span></div>
+</div>
+<hr>
+<p class="n">Each qubit starts in |0⟩ and is rotated to cos(θ/2)|0⟩ + e<sup>iφ</sup>sin(θ/2)|1⟩, where P(0) = cos²(θ/2). The graph on the left places every basis state at its complex amplitude, written r∠φ; the dot grows with how often that outcome was measured. Move the phase slider: the dots rotate, but the bars do not change, because measurement in the |0⟩/|1⟩ basis cannot see phase. Changing the qubit count or the bias restarts the count.</p>
+<p class="n">Honest note: this is a simulation. Outcomes are sampled with the Born rule using your browser’s random number generator, not a physical qubit. Only a measurement on real quantum hardware is truly random (see stage 6 of the Python project).</p>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+let n=1,p=.5,phi=0,counts=[0,0],N=0,last=null,timer=null;
+
+function state(){
+  const th=2*Math.asin(Math.sqrt(1-p)),a=[Math.cos(th/2),Math.sin(th/2)],out=[];
+  for(let k=0;k<1<<n;k++){
+    let r=1,ones=0;
+    for(let b=0;b<n;b++){const bit=(k>>(n-1-b))&1;r*=a[bit];ones+=bit}
+    out.push({r,ph:(ones*phi)%360,prob:r*r,ket:"|"+k.toString(2).padStart(n,"0")+"⟩"});
+  }
+  return out;
+}
+function lg(z){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,.1208650973866179e-2,-.5395239384953e-5];let y=z,t=z+5.5;t-=(z+.5)*Math.log(t);let s=1.000000000190015;for(const v of c)s+=v/++y;return -t+Math.log(2.5066282746310005*s/z)}
+function gP(a,x){
+  if(x<=0)return 0;
+  if(x<a+1){let s=1/a,d=s,ap=a;for(let i=0;i<300;i++){ap++;d*=x/ap;s+=d;if(Math.abs(d)<Math.abs(s)*1e-12)break}return s*Math.exp(-x+a*Math.log(x)-lg(a))}
+  let b=x+1-a,c=1e300,d=1/b,h=d;
+  for(let i=1;i<300;i++){const an=-i*(i-a);b+=2;d=an*d+b;if(Math.abs(d)<1e-300)d=1e-300;c=b+an/c;if(Math.abs(c)<1e-300)c=1e-300;d=1/d;const dl=d*c;h*=dl;if(Math.abs(dl-1)<1e-12)break}
+  return 1-Math.exp(-x+a*Math.log(x)-lg(a))*h;
+}
+function reset(){counts=Array(1<<n).fill(0);N=0;last=null;draw()}
+function toss(m){
+  const S=state(),cum=[];let acc=0;
+  S.forEach(s=>cum.push(acc+=s.prob));
+  const u=new Uint32Array(m);crypto.getRandomValues(u);
+  for(let i=0;i<m;i++){
+    const x=u[i]/4294967296;let k=cum.findIndex(c=>x<c);
+    if(k<0)k=cum.length-1;
+    counts[k]++;last=k;
+  }
+  N+=m;draw();
+}
+function polar(S){
+  const c=130,R=105;
+  let g=`<circle cx="${c}" cy="${c}" r="${R}" class="rule"/><circle cx="${c}" cy="${c}" r="${R/2}" class="rule"/>`
+   +`<line x1="${c-R}" x2="${c+R}" y1="${c}" y2="${c}" class="ax"/><line y1="${c-R}" y2="${c+R}" x1="${c}" x2="${c}" class="ax"/>`
+   +`<text x="${c+R+3}" y="${c+3}" class="t">0°</text><text x="${c-4}" y="${c-R-4}" class="t">90°</text>`
+   +`<text x="${c-R-20}" y="${c+3}" class="t">180°</text><text x="${c-8}" y="${c+R+12}" class="t">270°</text>`
+   +`<text x="${c+R/2+2}" y="${c+11}" class="t">.5</text><text x="${c+R-12}" y="${c+11}" class="t">1</text>`;
+  S.forEach((s,i)=>{
+    const a=s.ph*Math.PI/180,x=c+R*s.r*Math.cos(a),y=c-R*s.r*Math.sin(a);
+    const rad=3+14*(N?counts[i]/N:0);
+    g+=`<circle cx="${x}" cy="${y}" r="${rad}" class="dot"/>`;
+    if(n<3)g+=`<text x="${x+rad+3}" y="${y-rad-2}" class="k">${s.ket}</text>`;
+  });
+  $("#polar").innerHTML=g;
+}
+function bars(S){
+  const W=560,H=260,L=40,T=14,B=62,m=S.length,bw=(W-L-10)/m;
+  const exp=S.map(s=>N*s.prob),mx=Math.max(5,...counts,...exp)*1.15;
+  const y=v=>T+(H-T-B)*(1-v/mx);
+  let g="";
+  for(let i=0;i<=4;i++){const v=mx*i/4;g+=`<line x1="${L}" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" class="rule"/><text x="${L-6}" y="${y(v)+3}" text-anchor="end" class="t">${Math.round(v)}</text>`}
+  S.forEach((s,i)=>{
+    const x=L+i*bw+bw*.2,w=bw*.6,top=y(counts[i]);
+    g+=`<rect x="${x}" y="${top}" width="${w}" height="${y(0)-top}" class="bar${i===last?" on":""}"/>`;
+    g+=`<text x="${x+w/2}" y="${top-4}" text-anchor="middle" class="k">${counts[i]}</text>`;
+    g+=`<line x1="${x-3}" x2="${x+w+3}" y1="${y(exp[i])}" y2="${y(exp[i])}" class="exp"/>`;
+    g+=`<text x="${x+w/2}" y="${y(0)+16}" text-anchor="middle" class="k">${s.ket}</text>`;
+    g+=`<text x="${x+w/2}" y="${y(0)+30}" text-anchor="middle" class="t">${s.r<1e-9?"r=0":s.r.toFixed(2)+"∠"+Math.round(s.ph)+"°"}</text>`;
+  });
+  $("#bars").innerHTML=g;
+}
+function stats(S){
+  $("#N").textContent=N.toLocaleString();
+  const live=S.filter(s=>s.prob>1e-9);
+  if(!N||live.length<2){$("#chi").textContent="—";$("#ver").textContent="—";return}
+  let x2=0;S.forEach((s,i)=>{if(s.prob>1e-9){const e=N*s.prob;x2+=(counts[i]-e)**2/e}});
+  const df=live.length-1,pv=1-gP(df/2,x2/2);
+  $("#chi").textContent=`${x2.toFixed(2)} · ${pv.toFixed(3)}`;
+  $("#ver").textContent=pv>.05?"as predicted":"deviates";
+}
+function draw(){
+  const S=state();
+  polar(S);bars(S);stats(S);
+  $("#last").innerHTML=last===null?"—":`${S[last].ket}<small>${n===1?(last?"Face":"Pile"):""} ${S[last].r.toFixed(3)}∠${Math.round(S[last].ph)}°</small>`;
+}
+
+$("#n").onchange=e=>{n=+e.target.value;reset()};
+$("#p").oninput=e=>{p=+e.target.value;$("#pv").textContent=p.toFixed(2);reset()};
+$("#f").oninput=e=>{phi=+e.target.value;$("#fv").textContent=phi+"°";draw()};
+document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>toss(+b.dataset.m));
+$("#reset").onclick=reset;
+$("#auto").onclick=e=>{
+  if(timer){clearInterval(timer);timer=null;e.target.classList.remove("on")}
+  else{timer=setInterval(()=>toss(1),80);e.target.classList.add("on")}
+};
+reset();
+</script>
+</body>
+</html>
